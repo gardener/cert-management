@@ -33,7 +33,7 @@ const (
 	customResolverAddr = ""
 	requireEAB         = false
 	retryAfterAuthz    = 3
-	retryAfterOrder    = 5
+	retryAfterOrder    = 1
 	keyAlgorithm       = "ecdsa"
 )
 
