@@ -161,7 +161,7 @@ func (r *Reconciler) appendHostsFromHTTPRoutes(ctx context.Context, log logr.Log
 		}
 		// Enforce this listener's allowedRoutes before letting the route's hostnames
 		// attach, so a route cannot inject hostnames into a listener across namespaces.
-		admitted, err := r.listenerAdmitsNamespace(ctx, gatewayNamespace, route.GetNamespace(), allowedRoutes)
+		admitted, err := r.listenerAdmitsNamespace(ctx, log, gatewayNamespace, route.GetNamespace(), allowedRoutes)
 		if err != nil {
 			return nil, err
 		}

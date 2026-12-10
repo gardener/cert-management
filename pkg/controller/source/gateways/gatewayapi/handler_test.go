@@ -708,6 +708,27 @@ var _ = Describe("Kubernetes Networking Gateway Handler", func() {
 				},
 			},
 		}, []*gatewayapisv1.HTTPRoute{ghostRoute}, singleCertInfo("foo", nil)),
+		Entry("cross-namespace route is dropped without error when the listener Selector is invalid", &gatewayapisv1.Gateway{
+			ObjectMeta: standardObjectMeta,
+			Spec: gatewayapisv1.GatewaySpec{
+				Listeners: []gatewayapisv1.Listener{
+					{
+						Protocol: gatewayapisv1.HTTPSProtocolType,
+						TLS: &gatewayapisv1.ListenerTLSConfig{
+							CertificateRefs: []gatewayapisv1.SecretObjectReference{{Name: "foo"}},
+						},
+						AllowedRoutes: &gatewayapisv1.AllowedRoutes{
+							Namespaces: &gatewayapisv1.RouteNamespaces{
+								From: ptr.To(gatewayapisv1.NamespacesFromSelector),
+								Selector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{
+									{Key: "team", Operator: "Bogus", Values: []string{"trusted"}},
+								}},
+							},
+						},
+					},
+				},
+			},
+		}, []*gatewayapisv1.HTTPRoute{ghostRoute}, singleCertInfo("foo", nil)),
 		Entry("cross-namespace route attaches only to the listener that admits it, not to a sibling Same listener on the same gateway", &gatewayapisv1.Gateway{
 			ObjectMeta: standardObjectMeta,
 			Spec: gatewayapisv1.GatewaySpec{

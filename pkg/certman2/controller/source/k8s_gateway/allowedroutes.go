@@ -7,6 +7,7 @@ package k8s_gateway
 import (
 	"context"
 
+	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -19,7 +20,7 @@ import (
 // listenerAdmitsNamespace reports whether a single listener permits routes from
 // routeNamespace to attach, per Gateway API allowedRoutes semantics. The default
 // (unset allowedRoutes) is "Same", i.e. only the gateway's own namespace.
-func (r *Reconciler) listenerAdmitsNamespace(ctx context.Context, gatewayNamespace, routeNamespace string, ar *gatewayapisv1.AllowedRoutes) (bool, error) {
+func (r *Reconciler) listenerAdmitsNamespace(ctx context.Context, log logr.Logger, gatewayNamespace, routeNamespace string, ar *gatewayapisv1.AllowedRoutes) (bool, error) {
 	// shortcut: a Selector may exclude the gateway's own namespace, but we still admit
 	// same-namespace routes; upgrade to honor an own-namespace-excluding Selector if needed.
 	if routeNamespace == gatewayNamespace {
@@ -38,7 +39,9 @@ func (r *Reconciler) listenerAdmitsNamespace(ctx context.Context, gatewayNamespa
 		}
 		selector, err := metav1.LabelSelectorAsSelector(ar.Namespaces.Selector)
 		if err != nil {
-			return false, err
+			// an invalid selector admits nothing instead of aborting the reconcile, which would block cleanup
+			log.Info("ignoring listener with invalid allowedRoutes namespace selector", "error", err.Error())
+			return false, nil
 		}
 		ns := &corev1.Namespace{}
 		if err := r.Client.Get(ctx, client.ObjectKey{Name: routeNamespace}, ns); err != nil {

@@ -175,7 +175,7 @@ func (s *gatewaySource) appendHostsFromHTTPRoutes(logger logger.LogContext, gl g
 		}
 		// Enforce this listener's allowedRoutes before letting the route's hostnames
 		// attach, so a route cannot inject hostnames into a listener across namespaces.
-		admitted, err := listenerAdmitsNamespace(s.nsLister, gatewayNamespace, route.GetNamespace(), allowedRoutes)
+		admitted, err := listenerAdmitsNamespace(logger, s.nsLister, gatewayNamespace, route.GetNamespace(), allowedRoutes)
 		if err != nil {
 			return nil, err
 		}

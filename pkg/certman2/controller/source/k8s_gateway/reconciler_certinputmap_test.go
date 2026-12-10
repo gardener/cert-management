@@ -640,6 +640,28 @@ var _ = Describe("Reconciler", func() {
 				},
 			},
 		}, foreignRoute(), singleCertInput("cert-web", nil)),
+		Entry("cross-namespace route is dropped without error when the listener Selector is invalid", &gatewayapisv1.Gateway{
+			ObjectMeta: standardObjectMeta,
+			Spec: gatewayapisv1.GatewaySpec{
+				Listeners: []gatewayapisv1.Listener{
+					{
+						Name:     "web",
+						Protocol: gatewayapisv1.HTTPSProtocolType,
+						TLS: &gatewayapisv1.ListenerTLSConfig{
+							CertificateRefs: []gatewayapisv1.SecretObjectReference{{Name: "cert-web"}},
+						},
+						AllowedRoutes: &gatewayapisv1.AllowedRoutes{
+							Namespaces: &gatewayapisv1.RouteNamespaces{
+								From: ptr.To(gatewayapisv1.NamespacesFromSelector),
+								Selector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{
+									{Key: "team", Operator: "Bogus", Values: []string{"trusted"}},
+								}},
+							},
+						},
+					},
+				},
+			},
+		}, foreignRoute(), singleCertInput("cert-web", nil)),
 	)
 })
 
