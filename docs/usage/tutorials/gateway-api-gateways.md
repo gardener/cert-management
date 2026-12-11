@@ -119,8 +119,9 @@ metadata:
 #### Using a HTTPRoute as a source
 
 If the `Gateway` resource is annotated with `cert.gardener.cloud/purpose: managed`,
-hostnames from all referencing  `HTTPRoute` resources are automatically extracted.
+hostnames from all referencing `HTTPRoute` resources accepted by the `Gateway` are automatically extracted.
 These resources don't need an additional annotation.
+See [Contribution of HTTPRoutes](../../../README.md#contribution-of-httproutes) for the rules.
 
 Deploy the Gateway API configuration including a single exposed route (i.e., /get):
 
