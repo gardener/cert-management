@@ -104,7 +104,10 @@ func (r *Reconciler) getCertificateInputMap(ctx context.Context, log logr.Logger
 			// Per Gateway API allowedRoutes, admission is evaluated per listener: a route's
 			// hostnames may only land on a listener whose namespace rules admit the route's
 			// namespace, so a route cannot inject hostnames into a listener across namespaces.
-			allowedRoutes := listenerAllowedRoutes(gateway)
+			listeners := map[string]gatewayapisv1.Listener{}
+			for _, l := range spec.Listeners {
+				listeners[string(l.Name)] = l
+			}
 			listenerSectionNames := sets.New[string]()
 			for _, item := range array {
 				listenerSectionNames.Insert(item.SectionName)
@@ -115,7 +118,7 @@ func (r *Reconciler) getCertificateInputMap(ctx context.Context, log logr.Logger
 					listenerHost = item.Hosts[0]
 				}
 				gl := gatewayListener{gateway: gatewayKey, listenerSectionName: item.SectionName}
-				item.Hosts, err = r.appendHostsFromHTTPRoutes(ctx, log, gl, routes, item.Hosts, listenerHost, gateway.GetNamespace(), allowedRoutes[item.SectionName])
+				item.Hosts, err = r.appendHostsFromHTTPRoutes(ctx, log, gl, routes, item.Hosts, listenerHost, gateway.GetNamespace(), listeners[item.SectionName])
 				if err != nil {
 					return nil, err
 				}
@@ -127,7 +130,7 @@ func (r *Reconciler) getCertificateInputMap(ctx context.Context, log logr.Logger
 	})
 }
 
-func (r *Reconciler) appendHostsFromHTTPRoutes(ctx context.Context, log logr.Logger, gl gatewayListener, routes []client.Object, hosts []string, listenerHost, gatewayNamespace string, allowedRoutes *gatewayapisv1.AllowedRoutes) ([]string, error) {
+func (r *Reconciler) appendHostsFromHTTPRoutes(ctx context.Context, log logr.Logger, gl gatewayListener, routes []client.Object, hosts []string, listenerHost, gatewayNamespace string, listener gatewayapisv1.Listener) ([]string, error) {
 	addHost := func(hosts []string, host string) []string {
 		for _, h := range hosts {
 			if h == host || shared.MatchesWildcardSingleSubdomain(host, h) {
@@ -156,12 +159,12 @@ func (r *Reconciler) appendHostsFromHTTPRoutes(ctx context.Context, log logr.Log
 		default:
 			continue
 		}
-		if !matchesGatewayListener(parentRefs, gl) {
+		if !matchesGatewayListener(parentRefs, gl, listener.Port) {
 			continue
 		}
 		// Enforce this listener's allowedRoutes before letting the route's hostnames
 		// attach, so a route cannot inject hostnames into a listener across namespaces.
-		admitted, err := r.listenerAdmitsNamespace(ctx, log, gatewayNamespace, route.GetNamespace(), allowedRoutes)
+		admitted, err := r.listenerAdmitsRoute(ctx, log, gatewayNamespace, route.GetNamespace(), listener)
 		if err != nil {
 			return nil, err
 		}
@@ -216,11 +219,12 @@ type gatewayListener struct {
 	listenerSectionName string
 }
 
-func matchesGatewayListener(parentRefs []gatewayapisv1.ParentReference, gl gatewayListener) bool {
+func matchesGatewayListener(parentRefs []gatewayapisv1.ParentReference, gl gatewayListener, port gatewayapisv1.PortNumber) bool {
 	for _, ref := range parentRefs {
 		if string(ref.Name) == gl.gateway.Name &&
 			(ref.Namespace == nil || string(*ref.Namespace) == gl.gateway.Namespace) &&
-			(ref.SectionName == nil || gl.listenerSectionName == "" || string(*ref.SectionName) == gl.listenerSectionName) {
+			(ref.SectionName == nil || gl.listenerSectionName == "" || string(*ref.SectionName) == gl.listenerSectionName) &&
+			(ref.Port == nil || *ref.Port == port) {
 			return true
 		}
 	}

@@ -120,7 +120,10 @@ func (s *gatewaySource) GetCertsInfo(logger logger.LogContext, objData resources
 			// Per Gateway API allowedRoutes, admission is evaluated per listener: a route's
 			// hostnames may only land on a listener whose namespace rules admit the route's
 			// namespace, so a route cannot inject hostnames into a listener across namespaces.
-			allowedRoutes := listenerAllowedRoutes(objData)
+			listeners := map[string]gatewayapisv1.Listener{}
+			for _, l := range spec.Listeners {
+				listeners[string(l.Name)] = l
+			}
 			listenerSectionNames := map[string]struct{}{}
 			for _, item := range array {
 				listenerSectionNames[item.SectionName] = struct{}{}
@@ -130,7 +133,7 @@ func (s *gatewaySource) GetCertsInfo(logger logger.LogContext, objData resources
 				if len(item.Hosts) > 0 {
 					listenerHost = item.Hosts[0]
 				}
-				item.Hosts, err = s.appendHostsFromHTTPRoutes(logger, gatewayListener{Gateway: gateway, ListenerSectionName: item.SectionName}, routes, item.Hosts, listenerHost, objData.GetNamespace(), allowedRoutes[item.SectionName])
+				item.Hosts, err = s.appendHostsFromHTTPRoutes(logger, gatewayListener{Gateway: gateway, ListenerSectionName: item.SectionName}, routes, item.Hosts, listenerHost, objData.GetNamespace(), listeners[item.SectionName])
 				if err != nil {
 					return nil, err
 				}
@@ -142,7 +145,7 @@ func (s *gatewaySource) GetCertsInfo(logger logger.LogContext, objData resources
 	})
 }
 
-func (s *gatewaySource) appendHostsFromHTTPRoutes(logger logger.LogContext, gl gatewayListener, routes []resources.ObjectData, hosts []string, listenerHost, gatewayNamespace string, allowedRoutes *gatewayapisv1.AllowedRoutes) ([]string, error) {
+func (s *gatewaySource) appendHostsFromHTTPRoutes(logger logger.LogContext, gl gatewayListener, routes []resources.ObjectData, hosts []string, listenerHost, gatewayNamespace string, listener gatewayapisv1.Listener) ([]string, error) {
 	addHost := func(hosts []string, host string) []string {
 		for _, h := range hosts {
 			if h == host || shared.MatchesWildcardSingleSubdomain(host, h) {
@@ -170,12 +173,12 @@ func (s *gatewaySource) appendHostsFromHTTPRoutes(logger logger.LogContext, gl g
 		default:
 			continue
 		}
-		if !matchesGatewayListener(parentRefs, gl) {
+		if !matchesGatewayListener(parentRefs, gl, listener.Port) {
 			continue
 		}
 		// Enforce this listener's allowedRoutes before letting the route's hostnames
 		// attach, so a route cannot inject hostnames into a listener across namespaces.
-		admitted, err := listenerAdmitsNamespace(logger, s.nsLister, gatewayNamespace, route.GetNamespace(), allowedRoutes)
+		admitted, err := listenerAdmitsRoute(logger, s.nsLister, gatewayNamespace, route.GetNamespace(), listener)
 		if err != nil {
 			return nil, err
 		}
@@ -224,11 +227,12 @@ func logRoutesWithUnmatchedSection(logger logger.LogContext, gateway resources.O
 	}
 }
 
-func matchesGatewayListener(parentRefs []gatewayapisv1.ParentReference, gl gatewayListener) bool {
+func matchesGatewayListener(parentRefs []gatewayapisv1.ParentReference, gl gatewayListener, port gatewayapisv1.PortNumber) bool {
 	for _, ref := range parentRefs {
 		if string(ref.Name) == gl.Gateway.Name() &&
 			(ref.Namespace == nil || string(*ref.Namespace) == gl.Gateway.Namespace()) &&
-			(ref.SectionName == nil || gl.ListenerSectionName == "" || string(*ref.SectionName) == gl.ListenerSectionName) {
+			(ref.SectionName == nil || gl.ListenerSectionName == "" || string(*ref.SectionName) == gl.ListenerSectionName) &&
+			(ref.Port == nil || *ref.Port == port) {
 			return true
 		}
 	}

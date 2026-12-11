@@ -193,6 +193,7 @@ var _ = Describe("Reconciler", func() {
 		Expect(fakeClient.Create(ctx, &corev1.Namespace{
 			ObjectMeta: metav1.ObjectMeta{Name: "attacker", Labels: map[string]string{"team": "trusted"}},
 		})).To(Succeed())
+		Expect(fakeClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test"}})).To(Succeed())
 	})
 
 	_ = DescribeTable("#getCertificateInputMap",
@@ -662,6 +663,117 @@ var _ = Describe("Reconciler", func() {
 				},
 			},
 		}, foreignRoute(), singleCertInput("cert-web", nil)),
+		Entry("same-namespace route is dropped when the listener Selector does not match the gateway namespace", &gatewayapisv1.Gateway{
+			ObjectMeta: standardObjectMeta,
+			Spec: gatewayapisv1.GatewaySpec{
+				Listeners: []gatewayapisv1.Listener{
+					{
+						Name:     "web",
+						Port:     443,
+						Protocol: gatewayapisv1.HTTPSProtocolType,
+						TLS: &gatewayapisv1.ListenerTLSConfig{
+							CertificateRefs: []gatewayapisv1.SecretObjectReference{{Name: "cert-web"}},
+						},
+						AllowedRoutes: &gatewayapisv1.AllowedRoutes{
+							Namespaces: &gatewayapisv1.RouteNamespaces{
+								From:     ptr.To(gatewayapisv1.NamespacesFromSelector),
+								Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"team": "trusted"}},
+							},
+						},
+					},
+				},
+			},
+		}, []*gatewayapisv1.HTTPRoute{{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "route-local"},
+			Spec: gatewayapisv1.HTTPRouteSpec{
+				CommonRouteSpec: gatewayapisv1.CommonRouteSpec{ParentRefs: []gatewayapisv1.ParentReference{
+					{
+						Name: "g1",
+					},
+				}},
+				Hostnames: []gatewayapisv1.Hostname{"local.example.com"},
+			},
+		}}, singleCertInput("cert-web", nil)),
+		Entry("same-namespace route is dropped when the listener allowedRoutes.kinds exclude HTTPRoute", &gatewayapisv1.Gateway{
+			ObjectMeta: standardObjectMeta,
+			Spec: gatewayapisv1.GatewaySpec{
+				Listeners: []gatewayapisv1.Listener{
+					{
+						Name:     "web",
+						Port:     443,
+						Protocol: gatewayapisv1.HTTPSProtocolType,
+						TLS: &gatewayapisv1.ListenerTLSConfig{
+							CertificateRefs: []gatewayapisv1.SecretObjectReference{{Name: "cert-web"}},
+						},
+						AllowedRoutes: &gatewayapisv1.AllowedRoutes{
+							Kinds: []gatewayapisv1.RouteGroupKind{{Kind: "GRPCRoute"}},
+						},
+					},
+				},
+			},
+		}, []*gatewayapisv1.HTTPRoute{{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "route-local"},
+			Spec: gatewayapisv1.HTTPRouteSpec{
+				CommonRouteSpec: gatewayapisv1.CommonRouteSpec{ParentRefs: []gatewayapisv1.ParentReference{
+					{
+						Name: "g1",
+					},
+				}},
+				Hostnames: []gatewayapisv1.Hostname{"local.example.com"},
+			},
+		}}, singleCertInput("cert-web", nil)),
+		Entry("same-namespace route is admitted when its parentRef port matches the listener port", &gatewayapisv1.Gateway{
+			ObjectMeta: standardObjectMeta,
+			Spec: gatewayapisv1.GatewaySpec{
+				Listeners: []gatewayapisv1.Listener{
+					{
+						Name:     "web",
+						Port:     443,
+						Protocol: gatewayapisv1.HTTPSProtocolType,
+						TLS: &gatewayapisv1.ListenerTLSConfig{
+							CertificateRefs: []gatewayapisv1.SecretObjectReference{{Name: "cert-web"}},
+						},
+					},
+				},
+			},
+		}, []*gatewayapisv1.HTTPRoute{{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "route-local"},
+			Spec: gatewayapisv1.HTTPRouteSpec{
+				CommonRouteSpec: gatewayapisv1.CommonRouteSpec{ParentRefs: []gatewayapisv1.ParentReference{
+					{
+						Name: "g1",
+						Port: ptr.To[gatewayapisv1.PortNumber](443),
+					},
+				}},
+				Hostnames: []gatewayapisv1.Hostname{"local.example.com"},
+			},
+		}}, singleCertInput("cert-web", nil, "local.example.com")),
+		Entry("same-namespace route is dropped when its parentRef port does not match the listener port", &gatewayapisv1.Gateway{
+			ObjectMeta: standardObjectMeta,
+			Spec: gatewayapisv1.GatewaySpec{
+				Listeners: []gatewayapisv1.Listener{
+					{
+						Name:     "web",
+						Port:     443,
+						Protocol: gatewayapisv1.HTTPSProtocolType,
+						TLS: &gatewayapisv1.ListenerTLSConfig{
+							CertificateRefs: []gatewayapisv1.SecretObjectReference{{Name: "cert-web"}},
+						},
+					},
+				},
+			},
+		}, []*gatewayapisv1.HTTPRoute{{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "route-local"},
+			Spec: gatewayapisv1.HTTPRouteSpec{
+				CommonRouteSpec: gatewayapisv1.CommonRouteSpec{ParentRefs: []gatewayapisv1.ParentReference{
+					{
+						Name: "g1",
+						Port: ptr.To[gatewayapisv1.PortNumber](80),
+					},
+				}},
+				Hostnames: []gatewayapisv1.Hostname{"local.example.com"},
+			},
+		}}, singleCertInput("cert-web", nil)),
 	)
 })
 
