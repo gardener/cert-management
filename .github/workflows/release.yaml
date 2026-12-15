@@ -31,7 +31,7 @@ jobs:
       mode: release
 
   release-to-github-and-bump:
-    uses: gardener/cc-utils/.github/workflows/release.yaml@926bb3ac488cbc5f0ad5990e14f94092c9357898 # 1.2890.0
+    uses: gardener/cc-utils/.github/workflows/release.yaml@e4c03adb1925814693db7e16a439c3f297ac7f6c # 1.2892.0
     needs:
       - gate
       - build
