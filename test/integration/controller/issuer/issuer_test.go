@@ -841,6 +841,69 @@ var _ = Describe("Issuer controller tests with namespace restriction", Ordered, 
 	})
 })
 
+var _ = Describe("Issuer controller tests with CA default issuer", func() {
+	const defaultIssuerName = "default-ca"
+
+	waitForCertState := func(cert *v1alpha1.Certificate, matcher OmegaMatcher) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) v1alpha1.CertificateStatus {
+			g.Expect(testClient.Get(ctx, client.ObjectKeyFromObject(cert), cert)).To(Succeed())
+			return cert.Status
+		}).WithPolling(500 * time.Millisecond).WithTimeout(10 * time.Second).Should(matcher)
+	}
+
+	It("should reject isCA for certificates of the default issuer", func() {
+		ctxLocal := context.Background()
+		testNamespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "issuer-default-ca-"}}
+		Expect(testClient.Create(ctxLocal, testNamespace)).To(Succeed())
+		testRunID := testNamespace.Name
+		DeferCleanup(func() {
+			Expect(testClient.Delete(ctxLocal, testNamespace)).To(Or(Succeed(), BeNotFoundError()))
+		})
+
+		startManager(testRunID, "--issuer.default-issuer", defaultIssuerName)
+		DeferCleanup(stopManager)
+
+		By("Create root CA from a self-signed issuer")
+		selfSignedIssuer := &v1alpha1.Issuer{
+			ObjectMeta: metav1.ObjectMeta{Namespace: testRunID, Name: "self-signed"},
+			Spec:       v1alpha1.IssuerSpec{SelfSigned: &v1alpha1.SelfSignedSpec{}},
+		}
+		Expect(testClient.Create(ctx, selfSignedIssuer)).To(Succeed())
+		rootCA := getCertificate(testRunID, "root-ca", "root-ca.mydomain.com", testRunID, selfSignedIssuer.Name)
+		rootCA.Spec.SecretRef = &corev1.SecretReference{Name: "root-ca-secret", Namespace: testRunID}
+		rootCA.Spec.IsCA = new(true)
+		rootCA.Spec.Duration = &metav1.Duration{Duration: 3 * 365 * 24 * time.Hour}
+		Expect(testClient.Create(ctx, rootCA)).To(Succeed())
+		waitForCertState(rootCA, HaveField("State", Equal("Ready")))
+
+		By("Create CA issuer as default issuer")
+		defaultIssuer := &v1alpha1.Issuer{
+			ObjectMeta: metav1.ObjectMeta{Namespace: testRunID, Name: defaultIssuerName},
+			Spec:       v1alpha1.IssuerSpec{CA: &v1alpha1.CASpec{PrivateKeySecretRef: rootCA.Spec.SecretRef}},
+		}
+		Expect(testClient.Create(ctx, defaultIssuer)).To(Succeed())
+		Eventually(func(g Gomega) string {
+			g.Expect(testClient.Get(ctx, client.ObjectKeyFromObject(defaultIssuer), defaultIssuer)).To(Succeed())
+			return defaultIssuer.Status.State
+		}).Should(Equal("Ready"))
+
+		By("Ordinary certificate from default issuer succeeds")
+		leaf := getCertificate(testRunID, "leaf", "leaf.mydomain.com", "", defaultIssuerName)
+		Expect(testClient.Create(ctx, leaf)).To(Succeed())
+		waitForCertState(leaf, HaveField("State", Equal("Ready")))
+
+		By("CA certificate from default issuer is rejected")
+		subCA := getCertificate(testRunID, "sub-ca", "sub-ca.mydomain.com", "", defaultIssuerName)
+		subCA.Spec.IsCA = new(true)
+		Expect(testClient.Create(ctx, subCA)).To(Succeed())
+		waitForCertState(subCA, And(
+			HaveField("State", Equal("Error")),
+			HaveField("Message", PointTo(ContainSubstring("isCA cannot be set for certificates of the default issuer"))),
+		))
+	})
+})
+
 func getAcmeIssuer(namespace string) *v1alpha1.Issuer {
 	return &v1alpha1.Issuer{
 		ObjectMeta: metav1.ObjectMeta{

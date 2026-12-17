@@ -796,6 +796,10 @@ func (r *certReconciler) obtainCertificateSelfSigned(ctx context.Context, logctx
 
 func (r *certReconciler) obtainCertificateCA(ctx context.Context, logctx logger.LogContext, obj resources.Object,
 	renew bool, cert *api.Certificate, issuerKey utils.IssuerKey, issuer *api.Issuer) reconcile.Status {
+	// A CA from the shared default issuer would let tenants sign arbitrary names outside the default issuer domain ranges.
+	if ptr.Deref(cert.Spec.IsCA, false) && r.support.IsDefaultIssuer(issuerKey) {
+		return r.failedStop(logctx, obj, api.StateError, fmt.Errorf("isCA cannot be set for certificates of the default issuer"))
+	}
 	CAKeyPair, err := r.restoreCA(issuerKey, issuer)
 	if err != nil {
 		return r.failed(logctx, obj, api.StateError, err)
