@@ -8,9 +8,9 @@ require (
 	github.com/gardener/cert-management/pkg/apis v0.29.0
 	github.com/gardener/controller-manager-library v0.2.1-0.20261215160406-a476e37b7eaf
 	github.com/gardener/external-dns-management v0.56.0
-	github.com/gardener/gardener v1.156.0
-	github.com/gardener/gardener/hack/tools v1.156.0
-	github.com/gardener/gardener/pkg/apis v1.156.0
+	github.com/gardener/gardener v1.156.1
+	github.com/gardener/gardener/hack/tools v1.156.1
+	github.com/gardener/gardener/pkg/apis v1.156.1
 	github.com/go-acme/lego/v5 v5.10.3
 	github.com/go-logr/logr v1.4.4
 	github.com/letsencrypt/pebble/v2 v2.10.3
@@ -234,8 +234,8 @@ require (
 	k8s.io/autoscaler/vertical-pod-autoscaler v1.8.1 // indirect
 	k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
-	k8s.io/kubelet v0.37.2 // indirect
-	k8s.io/metrics v0.37.2 // indirect
+	k8s.io/kubelet v0.37.4 // indirect
+	k8s.io/metrics v0.37.4 // indirect
 	k8s.io/streaming v0.37.4 // indirect
 	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
